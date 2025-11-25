@@ -41,8 +41,11 @@ export const kLayerPatched: unique symbol = Symbol('express-layer-patched');
  */
 export const _LAYERS_STORE_PROPERTY = '__ot_middlewares';
 
+export const _PREDICTED_ROUTE_PROPERTY = '__ot_predicted_route';
+
 export type PatchedRequest = {
   [_LAYERS_STORE_PROPERTY]?: string[];
+  [_PREDICTED_ROUTE_PROPERTY]?: string;
 } & Request;
 export type PathParams = string | RegExp | Array<string | RegExp>;
 
@@ -64,7 +67,16 @@ export type ExpressLayer = {
   params: { [key: string]: string };
   path: string;
   regexp: RegExp;
-  route?: ExpressLayer;
+  route?: ExpressRoute;
+  match?: (path: string) => boolean;
+};
+
+export type ExpressRoute = {
+  path: string;
+  stack: ExpressLayer[];
+  methods: { [method: string]: boolean };
+  _handles_method?: (method: string) => boolean; // Express v4
+  _handlesMethod?: (method: string) => boolean; // Express v5
 };
 
 export type LayerMetadata = {

@@ -26,6 +26,7 @@ import {
   ExpressLayer,
   PatchedRequest,
   _LAYERS_STORE_PROPERTY,
+  _PREDICTED_ROUTE_PROPERTY,
 } from './internal-types';
 
 /**
@@ -79,16 +80,23 @@ export const getRouterPath = (path: string, layer: ExpressLayer): string => {
 export const getLayerMetadata = (
   route: string,
   layer: ExpressLayer,
-  layerPath?: string
+  layerPath?: string,
+  req?: PatchedRequest
 ): {
   attributes: Attributes;
   name: string;
 } => {
   if (layer.name === 'router') {
     const maybeRouterPath = getRouterPath('', layer);
+    const predictedRoute = req ? getPredictedRoute(req) : undefined;
+
+    // Priority: maybeRouterPath > layerPath > predictedRoute > route > '/'
+    // Use predictedRoute ONLY if layerPath is not available or is just '/'
     const extractedRouterPath = maybeRouterPath
       ? maybeRouterPath
-      : layerPath || route || '/';
+      : layerPath && layerPath !== '/'
+        ? layerPath
+        : predictedRoute || route || '/';
 
     return {
       attributes: {
@@ -222,16 +230,29 @@ export function getConstructedRoute(req: {
     ? (req[_LAYERS_STORE_PROPERTY] as string[])
     : [];
 
+  console.warn(
+    `getConstructedRoute layersStore: ${JSON.stringify(layersStore)}`
+  );
+
   const meaningfulPaths = layersStore.filter(
     path => path !== '/' && path !== '/*'
   );
 
+  console.warn(
+    `getConstructedRoute meaningfulPaths: ${JSON.stringify(meaningfulPaths)}`
+  );
+
   if (meaningfulPaths.length === 1 && meaningfulPaths[0] === '*') {
+    console.warn(
+      `getConstructedRoute meaningfulPaths is a single wildcard: ${meaningfulPaths[0]}`
+    );
     return '*';
   }
 
   // Join parts and remove duplicate slashes
-  return meaningfulPaths.join('').replace(/\/{2,}/g, '/');
+  const joinedPaths = meaningfulPaths.join('').replace(/\/{2,}/g, '/');
+  console.warn(`getConstructedRoute joinedPaths: ${joinedPaths}`);
+  return joinedPaths;
 }
 
 /**
@@ -245,24 +266,40 @@ export function getConstructedRoute(req: {
 export function getActualMatchedRoute(req: {
   originalUrl: PatchedRequest['originalUrl'];
   [_LAYERS_STORE_PROPERTY]?: string[];
+  [_PREDICTED_ROUTE_PROPERTY]?: string;
 }): string | undefined {
   const layersStore: string[] = Array.isArray(req[_LAYERS_STORE_PROPERTY])
     ? (req[_LAYERS_STORE_PROPERTY] as string[])
     : [];
 
+  console.warn(
+    `getActualMatchedRoute layersStore: ${JSON.stringify(layersStore)}`
+  );
+
   // If no layers are stored, no route can be determined
   if (layersStore.length === 0) {
+    console.warn('getActualMatchedRoute no layers stored');
     return undefined;
   }
 
   // Handle root path case - if all paths are root, only return root if originalUrl is also root
   // The layer store also includes root paths in case a non-existing url was requested
   if (layersStore.every(path => path === '/')) {
+    console.warn('getActualMatchedRoute all layers are root paths');
+    // Check if we have a predicted route before giving up
+    const predictedRoute = getPredictedRoute(req);
+    if (predictedRoute) {
+      console.warn(
+        `getActualMatchedRoute using predicted route: ${predictedRoute}`
+      );
+      return predictedRoute;
+    }
     return req.originalUrl === '/' ? '/' : undefined;
   }
 
   const constructedRoute = getConstructedRoute(req);
   if (constructedRoute === '*') {
+    console.warn('getActualMatchedRoute constructedRoute is a single wildcard');
     return constructedRoute;
   }
 
@@ -275,6 +312,8 @@ export function getActualMatchedRoute(req: {
       constructedRoute.includes('*') ||
       constructedRoute.includes('['))
   ) {
+    console.warn('getActualMatchedRoute constructedRoute is a RegExp or array');
+    console.warn(`getActualMatchedRoute constructedRoute: ${constructedRoute}`);
     return constructedRoute;
   }
 
@@ -294,6 +333,92 @@ export function getActualMatchedRoute(req: {
       isRoutePattern(normalizedRoute));
 
   return isValidRoute ? normalizedRoute : undefined;
+}
+
+/**
+ * Finds the matching route path by looking ahead in the router's stack.
+ * This is used when middleware returns early before the route handler executes.
+ *
+ * @param routerStack - The router's stack of layers
+ * @param requestPath  - The current request path (req.url)
+ * @param requestMethod - The HTTP method (req.method)
+ * @returns The matching route path or undefined if no match found
+ */
+export function findMatchingRoutePath(
+  routerStack: ExpressLayer[],
+  requestPath: string,
+  requestMethod: string
+): string | undefined {
+  if (!routerStack || !Array.isArray(routerStack)) {
+    return undefined;
+  }
+
+  for (const layer of routerStack) {
+    // Skip non-route layers (middleware)
+    if (!layer.route) {
+      continue;
+    }
+
+    // Check if this layer matches the path
+    // layer.match() works in both Express v4 and v5
+    if (typeof layer.match !== 'function') {
+      continue;
+    }
+
+    const matches = layer.match(requestPath);
+    if (!matches) {
+      continue;
+    }
+
+    // Check if the route handles this HTTP method
+    // Express v4 uses _handlers_method, v5 uses _handlesMethod
+    const route = layer.route;
+    const handlesMethod =
+      typeof route._handlesMethod === 'function'
+        ? route._handlesMethod(requestMethod)
+        : typeof route._handles_method === 'function'
+          ? route._handles_method(requestMethod)
+          : false;
+
+    if (handlesMethod) {
+      // Found a matching route
+      return route.path;
+    }
+  }
+
+  return undefined;
+}
+
+/**
+ * Stores the predicted route path on the request object.
+ * This should be called when processing a router layer.
+ *
+ * @param req - The Express request object
+ * @param routePath - The predicted route path to store
+ */
+export function storePredictedRoute(
+  req: { [_PREDICTED_ROUTE_PROPERTY]?: string },
+  routePath: string | undefined
+): void {
+  if (routePath && !req[_PREDICTED_ROUTE_PROPERTY]) {
+    Object.defineProperty(req, _PREDICTED_ROUTE_PROPERTY, {
+      enumerable: false,
+      writable: true,
+      value: routePath,
+    });
+  }
+}
+
+/**
+ * Gets the predicted route path from the request object.
+ *
+ * @param req - The Express request object
+ * @returns The predicted route path or undefined
+ */
+export function getPredictedRoute(req: {
+  [_PREDICTED_ROUTE_PROPERTY]?: string;
+}): string | undefined {
+  return req[_PREDICTED_ROUTE_PROPERTY];
 }
 
 /**

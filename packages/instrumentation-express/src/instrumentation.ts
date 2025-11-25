@@ -34,6 +34,8 @@ import {
   storeLayerPath,
   getActualMatchedRoute,
   getConstructedRoute,
+  findMatchingRoutePath,
+  storePredictedRoute,
 } from './utils';
 /** @knipignore */
 import { PACKAGE_NAME, PACKAGE_VERSION } from './version';
@@ -189,15 +191,39 @@ export class ExpressInstrumentation extends InstrumentationBase<ExpressInstrumen
         req: PatchedRequest,
         res: express.Response
       ) {
+        console.warn('ExpressInstrumentation: patched layer handle called');
+
+        if (layer.name === 'router' && layer.handle?.stack) {
+          console.warn(
+            'ExpressInstrumentation: router layer handle called, trying to predict route...'
+          );
+          const predictedRoute = findMatchingRoutePath(
+            layer.handle.stack,
+            req.url,
+            req.method
+          );
+          if (predictedRoute) {
+            storePredictedRoute(req, predictedRoute);
+            console.warn(`predictedRoute: ${predictedRoute}`);
+          }
+        }
+
         const { isLayerPathStored } = storeLayerPath(req, layerPath);
+        console.warn(`isLayerPathStored: ${isLayerPathStored}`);
+        console.warn(`layerPath: ${JSON.stringify(layerPath) ?? 'undefined'}`);
 
         const constructedRoute = getConstructedRoute(req);
+        console.warn(`constructedRoute: ${constructedRoute ?? 'undefined'}`);
+
         const actualMatchedRoute = getActualMatchedRoute(req);
+        console.warn(
+          `actualMatchedRoute: ${actualMatchedRoute ?? 'undefined'}`
+        );
 
         const attributes: Attributes = {
           [ATTR_HTTP_ROUTE]: actualMatchedRoute,
         };
-        const metadata = getLayerMetadata(constructedRoute, layer, layerPath);
+        const metadata = getLayerMetadata(constructedRoute, layer, layerPath, req);
         const type = metadata.attributes[
           AttributeNames.EXPRESS_TYPE
         ] as ExpressLayerType;
