@@ -970,6 +970,39 @@ describe('ExpressInstrumentation', () => {
     });
   });
 
+  it('should not set http.route for 404 at router mount point', async () => {
+    await testUtils.runTestFixture({
+      cwd: __dirname,
+      argv: ['fixtures/use-express-router-404.mjs'],
+      env: {
+        NODE_OPTIONS:
+          '--experimental-loader=@opentelemetry/instrumentation/hook.mjs',
+        NODE_NO_WARNINGS: '1',
+      },
+      checkResult: (err, stdout, stderr) => {
+        assert.ifError(err);
+      },
+      checkCollector: (collector: testUtils.TestCollector) => {
+        const spans = collector.sortedSpans;
+
+        // Find the HTTP server span
+        const httpSpan = spans.find(
+          s => s.kind === testUtils.OtlpSpanKind.SERVER
+        );
+
+        // Verify it does NOT have http.route attribute (404 case)
+        const httpRoute = httpSpan?.attributes.find(
+          a => a.key === 'http.route'
+        );
+        assert.strictEqual(
+          httpRoute,
+          undefined,
+          'http.route should not be set for 404'
+        );
+      },
+    });
+  });
+
   for (const segment of ['array1', 'array5']) {
     it('should set a correct transaction name for routes consisting of arrays of routes', async () => {
       await testUtils.runTestFixture({
