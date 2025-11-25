@@ -785,6 +785,56 @@ describe('ExpressInstrumentation', () => {
     });
   });
 
+  it('should work with early-return middlewares in nested Express routers', async () => {
+    await testUtils.runTestFixture({
+      cwd: __dirname,
+      argv: ['fixtures/use-express-middleware-early-return.mjs'],
+      env: {
+        NODE_OPTIONS:
+          '--experimental-loader=@opentelemetry/instrumentation/hook.mjs',
+        NODE_NO_WARNINGS: '1',
+      },
+      checkResult: (err, stdout, stderr) => {
+        console.log(stdout);
+        console.error(stderr);
+        assert.ifError(err);
+      },
+      checkCollector: (collector: testUtils.TestCollector) => {
+        const spans = collector.sortedSpans;
+
+        assert.strictEqual(spans[0].name, 'GET');
+        assert.strictEqual(spans[0].kind, testUtils.OtlpSpanKind.CLIENT);
+        assert.strictEqual(spans[1].name, 'GET /api/user/:id');
+        assert.strictEqual(spans[1].kind, testUtils.OtlpSpanKind.SERVER);
+        const expectedSpanNames = isExpressV5
+          ? [
+              'middleware - simpleMiddleware',
+              'router - /api/user/:id',
+              'middleware - simpleMiddleware2',
+              'middleware - earlyReturnMiddleware',
+              // No request handler span because the early-return middleware ends the request
+            ]
+          : [
+              'middleware - query',
+              'middleware - expressInit',
+              'middleware - simpleMiddleware',
+              'router - /api/user/:id',
+              'middleware - simpleMiddleware2',
+              'middleware - earlyReturnMiddleware',
+              // No request handler span because the early-return middleware ends the request
+            ];
+
+        const remainingSpans = spans.slice(2);
+        for (const expectedSpanName of expectedSpanNames) {
+          const span = remainingSpans.shift()!;
+          assert.strictEqual(span.name, expectedSpanName);
+          assert.strictEqual(span.kind, testUtils.OtlpSpanKind.INTERNAL);
+          assert.strictEqual(span.parentSpanId, spans[1].spanId);
+        }
+      },
+    });
+  });
+
   it('should set a correct transaction name for routes specified in RegEx', async () => {
     await testUtils.runTestFixture({
       cwd: __dirname,
