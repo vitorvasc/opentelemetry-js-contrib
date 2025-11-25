@@ -90,13 +90,19 @@ export const getLayerMetadata = (
     const maybeRouterPath = getRouterPath('', layer);
     const predictedRoute = req ? getPredictedRoute(req) : undefined;
 
-    // Priority: maybeRouterPath > layerPath > predictedRoute > route > '/'
-    // Use predictedRoute ONLY if layerPath is not available or is just '/'
     const extractedRouterPath = maybeRouterPath
       ? maybeRouterPath
-      : layerPath && layerPath !== '/'
-        ? layerPath
-        : predictedRoute || route || '/';
+      : (() => {
+          // if layerPath contains route parameters, it represents specific routing context
+          const layerHasParams = layerPath?.includes(':');
+
+          if (layerHasParams) {
+            // Specific routing context(e.g., /api/user/:id/posts) - use layerPath
+            return layerPath && layerPath !== '/' ? layerPath : predictedRoute || route || '/';
+          } 
+        // Generic mount point (e.g., /api) - prefer predictedRoute for context
+        return predictedRoute || (layerPath && layerPath !== '/' ? layerPath : undefined) || route || '/';
+      })();
 
     return {
       attributes: {
@@ -230,28 +236,16 @@ export function getConstructedRoute(req: {
     ? (req[_LAYERS_STORE_PROPERTY] as string[])
     : [];
 
-  console.warn(
-    `getConstructedRoute layersStore: ${JSON.stringify(layersStore)}`
-  );
-
   const meaningfulPaths = layersStore.filter(
     path => path !== '/' && path !== '/*'
   );
 
-  console.warn(
-    `getConstructedRoute meaningfulPaths: ${JSON.stringify(meaningfulPaths)}`
-  );
-
   if (meaningfulPaths.length === 1 && meaningfulPaths[0] === '*') {
-    console.warn(
-      `getConstructedRoute meaningfulPaths is a single wildcard: ${meaningfulPaths[0]}`
-    );
     return '*';
   }
 
   // Join parts and remove duplicate slashes
   const joinedPaths = meaningfulPaths.join('').replace(/\/{2,}/g, '/');
-  console.warn(`getConstructedRoute joinedPaths: ${joinedPaths}`);
   return joinedPaths;
 }
 
@@ -272,26 +266,17 @@ export function getActualMatchedRoute(req: {
     ? (req[_LAYERS_STORE_PROPERTY] as string[])
     : [];
 
-  console.warn(
-    `getActualMatchedRoute layersStore: ${JSON.stringify(layersStore)}`
-  );
-
   // If no layers are stored, no route can be determined
   if (layersStore.length === 0) {
-    console.warn('getActualMatchedRoute no layers stored');
     return undefined;
   }
 
   // Handle root path case - if all paths are root, only return root if originalUrl is also root
   // The layer store also includes root paths in case a non-existing url was requested
   if (layersStore.every(path => path === '/')) {
-    console.warn('getActualMatchedRoute all layers are root paths');
     // Check if we have a predicted route before giving up
     const predictedRoute = getPredictedRoute(req);
     if (predictedRoute) {
-      console.warn(
-        `getActualMatchedRoute using predicted route: ${predictedRoute}`
-      );
       return predictedRoute;
     }
     return req.originalUrl === '/' ? '/' : undefined;
@@ -299,7 +284,6 @@ export function getActualMatchedRoute(req: {
 
   const constructedRoute = getConstructedRoute(req);
   if (constructedRoute === '*') {
-    console.warn('getActualMatchedRoute constructedRoute is a single wildcard');
     return constructedRoute;
   }
 
@@ -312,8 +296,6 @@ export function getActualMatchedRoute(req: {
       constructedRoute.includes('*') ||
       constructedRoute.includes('['))
   ) {
-    console.warn('getActualMatchedRoute constructedRoute is a RegExp or array');
-    console.warn(`getActualMatchedRoute constructedRoute: ${constructedRoute}`);
     return constructedRoute;
   }
 
@@ -321,6 +303,12 @@ export function getActualMatchedRoute(req: {
   const normalizedRoute = constructedRoute.startsWith('/')
     ? constructedRoute
     : `/${constructedRoute}`;
+
+  // Check if we have a predicted route before validating
+  const predictedRoute = getPredictedRoute(req);
+  if (predictedRoute) {
+    return predictedRoute;
+  }
 
   // Validate that this appears to be a matched route
   // A route is considered matched if:
