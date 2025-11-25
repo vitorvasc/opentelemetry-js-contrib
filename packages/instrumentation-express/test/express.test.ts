@@ -785,10 +785,10 @@ describe('ExpressInstrumentation', () => {
     });
   });
 
-  it('should work with early-return middlewares in nested Express routers when there is no basePath', async () => {
+  it('should work with Express routers when there is an early-return middleware', async () => {
     await testUtils.runTestFixture({
       cwd: __dirname,
-      argv: ['fixtures/use-express-middleware-early-return-without-basepath.mjs'],
+      argv: ['fixtures/use-express-router-middleware-early-return.mjs'],
       env: {
         NODE_OPTIONS:
           '--experimental-loader=@opentelemetry/instrumentation/hook.mjs',
@@ -835,10 +835,10 @@ describe('ExpressInstrumentation', () => {
     });
   });
 
-  it('should work with early-return middlewares in nested Express routers when basePath is used', async () => {
+  it('should work with nested Express routers when there is an early-return middleware', async () => {
     await testUtils.runTestFixture({
       cwd: __dirname,
-      argv: ['fixtures/use-express-middleware-early-return-using-basepath.mjs'],
+      argv: ['fixtures/use-express-nested-router-middleware-early-return.mjs'],
       env: {
         NODE_OPTIONS:
           '--experimental-loader=@opentelemetry/instrumentation/hook.mjs',
