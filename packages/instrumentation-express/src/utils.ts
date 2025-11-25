@@ -100,10 +100,17 @@ export const getLayerMetadata = (
 
           if (layerHasParams) {
             // Specific routing context (e.g., /api/user/:id/posts) - use layerPath
-            return layerPath && layerPath !== '/' ? layerPath : predictedRoute || route || '/';
+            return layerPath && layerPath !== '/'
+              ? layerPath
+              : predictedRoute || route || '/';
           } else {
             // Generic mount point (e.g., /api) - prefer predictedRoute for context
-            return predictedRoute || (layerPath && layerPath !== '/' ? layerPath : undefined) || route || '/';
+            return (
+              predictedRoute ||
+              (layerPath && layerPath !== '/' ? layerPath : undefined) ||
+              route ||
+              '/'
+            );
           }
         })();
 
@@ -269,7 +276,8 @@ export function getActualMatchedRoute(req: {
   const layersStore: string[] = Array.isArray(req[_LAYERS_STORE_PROPERTY])
     ? (req[_LAYERS_STORE_PROPERTY] as string[])
     : [];
-  const routePredictionAttempted = req[_ROUTE_PREDICTION_ATTEMPTED_PROPERTY] === true;
+  const routePredictionAttempted =
+    req[_ROUTE_PREDICTION_ATTEMPTED_PROPERTY] === true;
 
   // If no layers are stored, no route can be determined
   if (layersStore.length === 0) {
@@ -334,8 +342,9 @@ export function getActualMatchedRoute(req: {
   // and we only have a mount point path, this is a 404 at the router level
   const routeSegments = normalizedRoute.split('/').filter(s => s.length > 0);
   const isSingleSegment = routeSegments.length === 1;
-  const urlContinuesPastRoute = req.originalUrl.length > normalizedRoute.length &&
-                                req.originalUrl[normalizedRoute.length] === '/';
+  const urlContinuesPastRoute =
+    req.originalUrl.length > normalizedRoute.length &&
+    req.originalUrl[normalizedRoute.length] === '/';
 
   // Router 404 detection: route prediction attempted but found nothing
   if (routePredictionAttempted && isSingleSegment && urlContinuesPastRoute) {
@@ -347,7 +356,7 @@ export function getActualMatchedRoute(req: {
 
 /**
  * Finds the matching route path by looking ahead in the router's stack.
- * This is used when middleware returns early before the route handler executes.
+ * This is used when bare middleware returns the response before the route handler.
  *
  * @param routerStack - The router's stack of layers
  * @param requestPath  - The current request path (req.url)

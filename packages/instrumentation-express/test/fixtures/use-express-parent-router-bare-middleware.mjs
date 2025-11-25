@@ -21,7 +21,7 @@ import { HttpInstrumentation } from '@opentelemetry/instrumentation-http';
 import { ExpressInstrumentation } from '../../build/src/index.js';
 
 const sdk = createTestNodeSdk({
-  serviceName: 'use-express-parent-router-middleware-early-return',
+  serviceName: 'use-express-parent-router-bare-middleware',
   instrumentations: [new HttpInstrumentation(), new ExpressInstrumentation()],
 });
 
@@ -41,10 +41,10 @@ app.use(async function simpleMiddleware(req, res, next) {
   next();
 });
 
-// Create parent router with early-return middleware
+// Create parent router with validateETagMiddleware as bare middleware
 const apiRouter = express.Router();
 
-apiRouter.use(async function earlyReturnMiddleware(req, res, next) {
+apiRouter.use(async function validateETagMiddleware(req, res, next) {
   // Wait a short delay to ensure this "middleware - ..." span clearly starts
   // before the nested "router - ..." span.
   await promisify(setTimeout)(10);

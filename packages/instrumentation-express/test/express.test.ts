@@ -785,10 +785,10 @@ describe('ExpressInstrumentation', () => {
     });
   });
 
-  it('should work with Express routers when there is an early-return middleware', async () => {
+  it('should work with Express routers when there is a bare middleware', async () => {
     await testUtils.runTestFixture({
       cwd: __dirname,
-      argv: ['fixtures/use-express-router-middleware-early-return.mjs'],
+      argv: ['fixtures/use-express-router-bare-middleware.mjs'],
       env: {
         NODE_OPTIONS:
           '--experimental-loader=@opentelemetry/instrumentation/hook.mjs',
@@ -811,8 +811,8 @@ describe('ExpressInstrumentation', () => {
               'middleware - simpleMiddleware',
               'router - /api/user/:id',
               'middleware - simpleMiddleware2',
-              'middleware - earlyReturnMiddleware',
-              // No request handler span because the early-return middleware ends the request
+              'middleware - validateETagMiddleware',
+              // No request handler span because the bare middleware ends the request
             ]
           : [
               'middleware - query',
@@ -820,8 +820,8 @@ describe('ExpressInstrumentation', () => {
               'middleware - simpleMiddleware',
               'router - /api/user/:id',
               'middleware - simpleMiddleware2',
-              'middleware - earlyReturnMiddleware',
-              // No request handler span because the early-return middleware ends the request
+              'middleware - validateETagMiddleware',
+              // No request handler span because the bare middleware ends the request
             ];
 
         const remainingSpans = spans.slice(2);
@@ -835,10 +835,10 @@ describe('ExpressInstrumentation', () => {
     });
   });
 
-  it('should work with nested Express routers when there is an early-return middleware', async () => {
+  it('should work with nested Express routers when there is a bare middleware', async () => {
     await testUtils.runTestFixture({
       cwd: __dirname,
-      argv: ['fixtures/use-express-nested-router-middleware-early-return.mjs'],
+      argv: ['fixtures/use-express-nested-router-bare-middleware.mjs'],
       env: {
         NODE_OPTIONS:
           '--experimental-loader=@opentelemetry/instrumentation/hook.mjs',
@@ -861,8 +861,8 @@ describe('ExpressInstrumentation', () => {
               'middleware - simpleMiddleware',
               'router - /api/user/:id',
               'middleware - simpleMiddleware2',
-              'middleware - earlyReturnMiddleware',
-              // No request handler span because the early-return middleware ends the request
+              'middleware - validateETagMiddleware',
+              // No request handler span because the bare middleware ends the request
             ]
           : [
               'middleware - query',
@@ -870,8 +870,8 @@ describe('ExpressInstrumentation', () => {
               'middleware - simpleMiddleware',
               'router - /api/user/:id',
               'middleware - simpleMiddleware2',
-              'middleware - earlyReturnMiddleware',
-              // No request handler span because the early-return middleware ends the request
+              'middleware - validateETagMiddleware',
+              // No request handler span because the bare middleware ends the request
             ];
 
         const remainingSpans = spans.slice(2);
@@ -885,10 +885,10 @@ describe('ExpressInstrumentation', () => {
     });
   });
 
-  it('should work with parent router having early-return middleware before nested child router', async () => {
+  it('should work with parent router having bare middleware before nested child router', async () => {
     await testUtils.runTestFixture({
       cwd: __dirname,
-      argv: ['fixtures/use-express-parent-router-middleware-early-return.mjs'],
+      argv: ['fixtures/use-express-parent-router-bare-middleware.mjs'],
       env: {
         NODE_OPTIONS:
           '--experimental-loader=@opentelemetry/instrumentation/hook.mjs',
@@ -910,16 +910,16 @@ describe('ExpressInstrumentation', () => {
           ? [
               'middleware - simpleMiddleware',
               'router - /api/users',
-              'middleware - earlyReturnMiddleware',
-              // No nested router span or request handler span because early-return middleware ends the request
+              'middleware - validateETagMiddleware',
+              // No nested router span or request handler span because bare middleware ends the request
             ]
           : [
               'middleware - query',
               'middleware - expressInit',
               'middleware - simpleMiddleware',
               'router - /api/users',
-              'middleware - earlyReturnMiddleware',
-              // No nested router span or request handler span because early-return middleware ends the request
+              'middleware - validateETagMiddleware',
+              // No nested router span or request handler span because bare middleware ends the request
             ];
 
         const remainingSpans = spans.slice(2);

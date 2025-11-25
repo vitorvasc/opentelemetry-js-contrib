@@ -21,7 +21,7 @@ import { HttpInstrumentation } from '@opentelemetry/instrumentation-http';
 import { ExpressInstrumentation } from '../../build/src/index.js';
 
 const sdk = createTestNodeSdk({
-  serviceName: 'use-express-nested-router-middleware-early-return',
+  serviceName: 'use-express-router-bare-middleware',
   instrumentations: [new HttpInstrumentation(), new ExpressInstrumentation()],
 });
 
@@ -51,7 +51,7 @@ userRouter.use(async function simpleMiddleware2(req, res, next) {
   next();
 });
 
-userRouter.use(async function earlyReturnMiddleware(req, res, next) {
+userRouter.use(async function validateETagMiddleware(req, res, next) {
   if (req.headers['if-none-match'] === '12345-abcdef') {
     res.status(304).end();
     return;
@@ -59,11 +59,11 @@ userRouter.use(async function earlyReturnMiddleware(req, res, next) {
   next();
 });
 
-userRouter.get('/user/:id', (req, res) => {
+userRouter.get('/api/user/:id', (req, res) => {
   res.json({ userId: req.params.id });
 });
 
-app.use('/api', userRouter);
+app.use(userRouter);
 
 const server = http.createServer(app);
 await new Promise(resolve => server.listen(0, resolve));
