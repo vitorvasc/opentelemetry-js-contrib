@@ -25,8 +25,10 @@ import { AttributeNames } from './enums/AttributeNames';
 import {
   ExpressLayer,
   PatchedRequest,
+  kLayerMountPath,
   _LAYERS_STORE_PROPERTY,
   _PREDICTED_ROUTE_PROPERTY,
+  _ROUTE_PREDICTION_ATTEMPTED_PROPERTY,
 } from './internal-types';
 
 /**
@@ -93,16 +95,17 @@ export const getLayerMetadata = (
     const extractedRouterPath = maybeRouterPath
       ? maybeRouterPath
       : (() => {
-          // if layerPath contains route parameters, it represents specific routing context
+          // If layerPath contains route parameters, it represents specific routing context
           const layerHasParams = layerPath?.includes(':');
 
           if (layerHasParams) {
-            // Specific routing context(e.g., /api/user/:id/posts) - use layerPath
+            // Specific routing context (e.g., /api/user/:id/posts) - use layerPath
             return layerPath && layerPath !== '/' ? layerPath : predictedRoute || route || '/';
-          } 
-        // Generic mount point (e.g., /api) - prefer predictedRoute for context
-        return predictedRoute || (layerPath && layerPath !== '/' ? layerPath : undefined) || route || '/';
-      })();
+          } else {
+            // Generic mount point (e.g., /api) - prefer predictedRoute for context
+            return predictedRoute || (layerPath && layerPath !== '/' ? layerPath : undefined) || route || '/';
+          }
+        })();
 
     return {
       attributes: {
@@ -261,10 +264,12 @@ export function getActualMatchedRoute(req: {
   originalUrl: PatchedRequest['originalUrl'];
   [_LAYERS_STORE_PROPERTY]?: string[];
   [_PREDICTED_ROUTE_PROPERTY]?: string;
+  [_ROUTE_PREDICTION_ATTEMPTED_PROPERTY]?: boolean;
 }): string | undefined {
   const layersStore: string[] = Array.isArray(req[_LAYERS_STORE_PROPERTY])
     ? (req[_LAYERS_STORE_PROPERTY] as string[])
     : [];
+  const routePredictionAttempted = req[_ROUTE_PREDICTION_ATTEMPTED_PROPERTY] === true;
 
   // If no layers are stored, no route can be determined
   if (layersStore.length === 0) {
@@ -320,7 +325,24 @@ export function getActualMatchedRoute(req: {
       req.originalUrl.startsWith(normalizedRoute) ||
       isRoutePattern(normalizedRoute));
 
-  return isValidRoute ? normalizedRoute : undefined;
+  if (!isValidRoute) {
+    return undefined;
+  }
+
+  // Special case: Router mount points without handlers should not set http.route
+  // If route prediction was attempted (meaning we're in a router context) but found nothing,
+  // and we only have a mount point path, this is a 404 at the router level
+  const routeSegments = normalizedRoute.split('/').filter(s => s.length > 0);
+  const isSingleSegment = routeSegments.length === 1;
+  const urlContinuesPastRoute = req.originalUrl.length > normalizedRoute.length &&
+                                req.originalUrl[normalizedRoute.length] === '/';
+
+  // Router 404 detection: route prediction attempted but found nothing
+  if (routePredictionAttempted && isSingleSegment && urlContinuesPastRoute) {
+    return undefined;
+  }
+
+  return normalizedRoute;
 }
 
 /**
@@ -342,6 +364,45 @@ export function findMatchingRoutePath(
   }
 
   for (const layer of routerStack) {
+    // Check if this layer is a NESTED ROUTER
+    if (layer.name === 'router' && layer.handle?.stack) {
+      // Check if the router matches the request path
+      if (typeof layer.match === 'function' && layer.match(requestPath)) {
+        // Use the stored mount path pattern if available (has parameterized patterns like ':id')
+        // Otherwise fall back to layer.path (which may have actual matched values at runtime)
+        const mountPath = layer[kLayerMountPath] || layer.path || '/';
+
+        // Calculate the relative path for the nested router
+        // The nested router's routes are defined relative to its mount point
+        let nestedRequestPath = requestPath;
+
+        if (mountPath !== '/' && requestPath.startsWith(mountPath)) {
+          // Strip the mount path to get the relative path
+          nestedRequestPath = requestPath.slice(mountPath.length);
+
+          // Ensure path starts with /
+          if (!nestedRequestPath.startsWith('/')) {
+            nestedRequestPath = '/' + nestedRequestPath;
+          }
+        }
+
+        // Recursively search inside the nested router with the relative path
+        const nestedPath = findMatchingRoutePath(
+          layer.handle.stack,
+          nestedRequestPath,
+          requestMethod
+        );
+
+        if (nestedPath) {
+          // Combine the router's mount path pattern with the nested route path
+          return mountPath && mountPath !== '/'
+            ? `${mountPath}${nestedPath}`.replace(/\/{2,}/g, '/')
+            : nestedPath;
+        }
+      }
+      continue;
+    }
+
     // Skip non-route layers (middleware)
     if (!layer.route) {
       continue;

@@ -50,8 +50,10 @@ import {
   ExpressLayer,
   ExpressRouter,
   kLayerPatched,
+  kLayerMountPath,
   PatchedRequest,
   _LAYERS_STORE_PROPERTY,
+  _ROUTE_PREDICTION_ATTEMPTED_PROPERTY,
 } from './internal-types';
 
 /** Express instrumentation for OpenTelemetry */
@@ -182,6 +184,12 @@ export class ExpressInstrumentation extends InstrumentationBase<ExpressInstrumen
     if (layer[kLayerPatched] === true) return;
     layer[kLayerPatched] = true;
 
+    // Store the original mount path pattern for nested router support
+    // This is needed because Express sets layer.path to actual matched values at runtime
+    if (layerPath) {
+      layer[kLayerMountPath] = layerPath;
+    }
+
     this._wrap(layer, 'handle', original => {
       // TODO: instrument error handlers
       if (original.length === 4) return original;
@@ -192,6 +200,15 @@ export class ExpressInstrumentation extends InstrumentationBase<ExpressInstrumen
         res: express.Response
       ) {
         if (layer.name === 'router' && layer.handle?.stack) {
+          // Mark that route prediction was attempted (to distinguish router 404s from middleware)
+          if (!req[_ROUTE_PREDICTION_ATTEMPTED_PROPERTY]) {
+            Object.defineProperty(req, _ROUTE_PREDICTION_ATTEMPTED_PROPERTY, {
+              enumerable: false,
+              writable: false,
+              value: true,
+            });
+          }
+
           const predictedRoute = findMatchingRoutePath(
             layer.handle.stack,
             req.url,

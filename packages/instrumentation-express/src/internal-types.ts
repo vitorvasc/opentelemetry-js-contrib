@@ -24,6 +24,13 @@ import { Attributes } from '@opentelemetry/api';
 export const kLayerPatched: unique symbol = Symbol('express-layer-patched');
 
 /**
+ * This symbol is used to store the original mount path pattern on a layer
+ * This is necessary because Express sets layer.path to the actual matched value at runtime,
+ * losing the original pattern (e.g., ':id' becomes '123')
+ */
+export const kLayerMountPath: unique symbol = Symbol('express-layer-mount-path');
+
+/**
  * This const define where on the `request` object the Instrumentation will mount the
  * current stack of express layer.
  *
@@ -43,9 +50,12 @@ export const _LAYERS_STORE_PROPERTY = '__ot_middlewares';
 
 export const _PREDICTED_ROUTE_PROPERTY = '__ot_predicted_route';
 
+export const _ROUTE_PREDICTION_ATTEMPTED_PROPERTY = '__ot_route_prediction_attempted';
+
 export type PatchedRequest = {
   [_LAYERS_STORE_PROPERTY]?: string[];
   [_PREDICTED_ROUTE_PROPERTY]?: string;
+  [_ROUTE_PREDICTION_ATTEMPTED_PROPERTY]?: boolean;
 } & Request;
 export type PathParams = string | RegExp | Array<string | RegExp>;
 
@@ -63,6 +73,7 @@ export type ExpressRouter = {
 export type ExpressLayer = {
   handle: Function & Record<string, any>;
   [kLayerPatched]?: boolean;
+  [kLayerMountPath]?: string;
   name: string;
   params: { [key: string]: string };
   path: string;
