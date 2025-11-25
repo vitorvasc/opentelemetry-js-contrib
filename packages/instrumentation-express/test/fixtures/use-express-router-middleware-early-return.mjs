@@ -21,7 +21,7 @@ import { HttpInstrumentation } from '@opentelemetry/instrumentation-http';
 import { ExpressInstrumentation } from '../../build/src/index.js';
 
 const sdk = createTestNodeSdk({
-  serviceName: 'use-express-nested',
+  serviceName: 'use-express-router-middleware-early-return',
   instrumentations: [new HttpInstrumentation(), new ExpressInstrumentation()],
 });
 
